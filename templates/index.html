@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Marlin Control</title>
+  <style>
+    :root {
+      --bg:#0f1117;--surface:#1a1d27;--border:#2a2d3a;
+      --accent:#ff6b2b;--accent2:#ffb347;
+      --text:#e8eaf0;--muted:#6b7080;
+      --ok:#3ddc84;--warn:#ffb347;--danger:#ff4d4d;
+      --radius:12px;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;font-size:14px;min-height:100vh}
+
+    /* Header */
+    header{background:var(--surface);border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    header h1{font-size:15px;font-weight:700;color:var(--accent)}
+    .pills{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+    .pill{padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;background:var(--border);color:var(--muted)}
+    .pill.ok{background:#1a3d2b;color:var(--ok)}
+    .pill.warn{background:#3d2d0a;color:var(--warn)}
+    .pill.err{background:#3d0f0f;color:var(--danger)}
+
+    /* Layout */
+    main{display:grid;grid-template-columns:320px 1fr;gap:14px;padding:16px;max-width:1100px;margin:0 auto}
+    @media(max-width:760px){main{grid-template-columns:1fr}}
+    .col{display:flex;flex-direction:column;gap:14px}
+
+    /* Card */
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+    .card h2{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:12px}
+
+    /* Temps */
+    .temps{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .temp-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+    .temp-box .lbl{font-size:10px;color:var(--muted);margin-bottom:2px}
+    .temp-box .val{font-size:22px;font-weight:700;color:var(--accent2)}
+    .temp-box .tgt{font-size:10px;color:var(--muted);margin-top:2px}
+    .state-row{display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
+    .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);flex-shrink:0}
+    .dot.ok{background:var(--ok);box-shadow:0 0 5px var(--ok)}
+    .dot.warn{background:var(--warn)}
+    .dot.err{background:var(--danger)}
+    .prog-wrap{margin-top:10px}
+    .prog-lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px}
+    .prog-bar{height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+    .prog-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:3px;transition:width .4s;width:0}
+
+    /* Buttons */
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:8px 14px;border-radius:8px;border:none;font-size:13px;font-weight:600;cursor:pointer;transition:all .12s;white-space:nowrap}
+    .btn-p{background:var(--accent);color:#fff}.btn-p:hover{background:#ff8c4f}
+    .btn-s{background:var(--border);color:var(--text)}.btn-s:hover{background:#3a3d4a}
+    .btn-d{background:#3d0f0f;color:var(--danger);border:1px solid var(--danger)}.btn-d:hover{background:var(--danger);color:#fff}
+    .btn-ok{background:#1a3d2b;color:var(--ok);border:1px solid var(--ok)}.btn-ok:hover{background:var(--ok);color:#000}
+    .btn-sm{padding:5px 10px;font-size:12px}
+    .btn:disabled{opacity:.4;cursor:not-allowed}
+    .btn-row{display:flex;gap:7px;flex-wrap:wrap}
+    .btn-row+.btn-row{margin-top:7px}
+
+    /* Joystick */
+    .joy-wrap{display:flex;flex-direction:column;align-items:center;gap:10px}
+    .steps{display:flex;gap:5px;align-items:center}
+    .step-btn{padding:4px 9px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--muted);cursor:pointer;font-size:12px;font-weight:600;transition:all .12s}
+    .step-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+    .joy-xy-z{display:flex;align-items:center;gap:10px}
+    .joy-grid{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px);gap:5px}
+    .jb{width:52px;height:52px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .1s;user-select:none}
+    .jb:active{background:var(--accent);border-color:var(--accent);transform:scale(.92)}
+    .jb.home{font-size:12px;font-weight:700;color:var(--accent);border-color:var(--accent)}
+    .jb.empty{visibility:hidden;pointer-events:none}
+    .z-col{display:flex;flex-direction:column;gap:5px;align-items:center}
+    .z-lbl{font-size:10px;color:var(--muted)}
+
+    /* Calibration steps */
+    .cal-steps{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+    .cal-step{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:7px;font-size:12px}
+    .cal-num{width:20px;height:20px;border-radius:50%;background:var(--border);color:var(--muted);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .cal-step.active .cal-num{background:var(--accent);color:#fff}
+    .cal-step.done .cal-num{background:var(--ok);color:#000}
+    .cal-name{flex:1}
+    .cal-hint{font-size:10px;color:var(--muted)}
+    .cal-timer{font-size:26px;font-weight:700;color:var(--accent2);text-align:center;display:none;margin:6px 0}
+
+    /* Upload */
+    .upload-zone{border:2px dashed var(--border);border-radius:9px;padding:20px;text-align:center;cursor:pointer;transition:border-color .15s;position:relative}
+    .upload-zone:hover{border-color:var(--accent)}
+    .upload-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+    .upload-icon{font-size:28px;margin-bottom:6px}
+    .upload-zone p{font-size:12px;color:var(--muted)}
+    .sel-file{color:var(--accent2);margin-top:5px;font-weight:600;font-size:12px}
+
+    /* GCode */
+    .gc-row{display:flex;gap:7px}
+    .gc-row input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:8px 10px;font-size:13px;font-family:monospace}
+    .gc-row input:focus{outline:none;border-color:var(--accent)}
+    .gc-log{margin-top:8px;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:8px 10px;font-family:monospace;font-size:11px;color:var(--ok);max-height:100px;overflow-y:auto}
+
+    /* ── Modal ── */
+    .modal-overlay{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:100;opacity:0;pointer-events:none;transition:opacity .2s}
+    .modal-overlay.open{opacity:1;pointer-events:all}
+    .modal{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:28px;width:340px;max-width:90vw;transform:translateY(10px);transition:transform .2s}
+    .modal-overlay.open .modal{transform:translateY(0)}
+    .modal h3{font-size:16px;font-weight:700;margin-bottom:6px}
+    .modal p{font-size:12px;color:var(--muted);margin-bottom:18px}
+    .mat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+    .mat-card{border:2px solid var(--border);border-radius:10px;padding:12px;cursor:pointer;transition:all .15s;text-align:center}
+    .mat-card:hover{border-color:var(--accent)}
+    .mat-card.selected{border-color:var(--accent);background:#ff6b2b18}
+    .mat-card .mat-name{font-size:15px;font-weight:700;margin-bottom:4px}
+    .mat-card .mat-temps{font-size:11px;color:var(--muted)}
+    .mat-custom{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+    .mat-custom label{font-size:12px;color:var(--muted)}
+    .mat-custom input{width:62px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:5px 8px;font-size:13px}
+    .modal-btns{display:flex;gap:8px;justify-content:flex-end}
+
+    /* Toast */
+    #toast{position:fixed;bottom:20px;right:20px;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:10px 16px;font-size:13px;box-shadow:0 8px 24px #0006;opacity:0;transform:translateY(6px);transition:all .2s;pointer-events:none;z-index:999;max-width:280px}
+    #toast.show{opacity:1;transform:translateY(0)}
+    #toast.ok{border-color:var(--ok);color:var(--ok)}
+    #toast.err{border-color:var(--danger);color:var(--danger)}
+    #toast.info{border-color:var(--accent);color:var(--accent2)}
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⬡ Marlin Control</h1>
+  <div class="pills">
+    <span class="pill" id="p-conn">● Нет связи</span>
+    <span class="pill" id="p-temp">🌡 -- / --</span>
+    <span class="pill" id="p-state">Готов</span>
+    <span class="pill" id="p-prog">0%</span>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT -->
+  <div class="col">
+
+    <div class="card">
+      <h2>Статус</h2>
+      <div class="temps">
+        <div class="temp-box"><div class="lbl">Сопло</div><div class="val" id="ext-t">--°</div><div class="tgt">цель: <span id="ext-tg">--</span>°C</div></div>
+        <div class="temp-box"><div class="lbl">Стол</div><div class="val" id="bed-t">--°</div><div class="tgt">цель: <span id="bed-tg">--</span>°C</div></div>
+      </div>
+      <div class="state-row">
+        <div class="dot" id="sdot"></div>
+        <span id="stext">Нет связи</span>
+        <span id="es-text" style="font-size:10px;color:var(--muted);margin-left:auto"></span>
+      </div>
+      <div class="prog-wrap">
+        <div class="prog-lbl"><span id="pfile">—</span><span id="ppct">0%</span></div>
+        <div class="prog-bar"><div class="prog-fill" id="pfill"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Управление</h2>
+      <div class="btn-row">
+        <button class="btn btn-s" id="btn-conn">Подключить</button>
+        <button class="btn btn-ok" id="btn-home">⌂ Home</button>
+        <button class="btn btn-d" id="btn-estop">■ СТОП</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-s" id="btn-fan-on">Вент. 100%</button>
+        <button class="btn btn-s" id="btn-fan-off">Вент. OFF</button>
+        <button class="btn btn-s" id="btn-pause">⏸ Пауза</button>
+        <button class="btn btn-s" id="btn-resume">▶ Продолжить</button>
+      </div>
+      <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:8px">Филамент</div>
+        <div class="btn-row">
+          <button class="btn btn-s" id="btn-load">⬇ Заправить</button>
+          <button class="btn btn-s" id="btn-unload">⬆ Вытащить</button>
+          <button class="btn btn-s" id="btn-purge">💧 Прочистить</button>
+        </div>
+      </div>    </div>
+
+    <div class="card">
+      <h2>G-code</h2>
+      <div class="gc-row">
+        <input type="text" id="gc-in" placeholder="M105  или  G1 X10 F1200">
+        <button class="btn btn-s" id="btn-gc">Отправить</button>
+      </div>
+      <div class="gc-log" id="gc-log">— лог —</div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT -->
+  <div class="col">
+
+    <div class="card">
+      <h2>Перемещение</h2>
+      <div class="joy-wrap">
+        <div class="steps">
+          <span style="font-size:11px;color:var(--muted)">Шаг:</span>
+          <button class="step-btn" data-step="0.1">0.1</button>
+          <button class="step-btn" data-step="1">1</button>
+          <button class="step-btn active" data-step="10">10</button>
+          <button class="step-btn" data-step="50">50</button>
+          <span style="font-size:11px;color:var(--muted)">мм</span>
+        </div>
+        <div class="joy-xy-z">
+          <div class="joy-grid">
+            <div class="jb empty"></div>
+            <div class="jb" data-joy="Y+">▲</div>
+            <div class="jb empty"></div>
+            <div class="jb" data-joy="X-">◀</div>
+            <div class="jb home" data-joy="HOME">⌂</div>
+            <div class="jb" data-joy="X+">▶</div>
+            <div class="jb empty"></div>
+            <div class="jb" data-joy="Y-">▼</div>
+            <div class="jb empty"></div>
+          </div>
+          <div class="z-col">
+            <div class="jb" data-joy="Z+">Z▲</div>
+            <div class="z-lbl">Z</div>
+            <div class="jb" data-joy="Z-">Z▼</div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-s btn-sm" data-zero="X">Zero X</button>
+          <button class="btn btn-s btn-sm" data-zero="Y">Zero Y</button>
+          <button class="btn btn-s btn-sm" data-zero="Z">Zero Z</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Калибровка стола</h2>
+      <div class="cal-steps">
+        <div class="cal-step" id="cs0"><div class="cal-num">1</div><div class="cal-name">Хоминг</div><div class="cal-hint">G28 — оси в ноль</div></div>
+        <div class="cal-step" id="cs1"><div class="cal-num">2</div><div class="cal-name">Передний-левый</div><div class="cal-hint">8 сек — крути винт</div></div>
+        <div class="cal-step" id="cs2"><div class="cal-num">3</div><div class="cal-name">Передний-правый</div><div class="cal-hint">8 сек — крути винт</div></div>
+        <div class="cal-step" id="cs3"><div class="cal-num">4</div><div class="cal-name">Задний-правый</div><div class="cal-hint">8 сек — крути винт</div></div>
+        <div class="cal-step" id="cs4"><div class="cal-num">5</div><div class="cal-name">Задний-левый</div><div class="cal-hint">8 сек — крути винт</div></div>
+        <div class="cal-step" id="cs5"><div class="cal-num">6</div><div class="cal-name">Центр</div><div class="cal-hint">Финальная проверка</div></div>
+      </div>
+      <div class="cal-timer" id="cal-tmr">8</div>
+      <div class="btn-row">
+        <button class="btn btn-p" id="btn-cal">Ручная калибровка</button>
+        <button class="btn btn-s" id="btn-cal-auto">Автокалибровка</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Печать</h2>
+      <div class="upload-zone" id="uz">
+        <input type="file" id="fi" accept=".stl,.3mf,.gcode">
+        <div class="upload-icon">📂</div>
+        <p>Перетащи файл или нажми для выбора</p>
+        <p>STL · 3MF · G-code</p>
+        <div class="sel-file" id="sfn"></div>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn btn-p" id="btn-print" disabled>▶ Начать печать</button>
+        <button class="btn btn-s" id="btn-sd">SD карта</button>
+      </div>
+      <select id="sd-list" size="3" style="width:100%;margin-top:8px;background:var(--bg);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:5px;display:none"></select>
+      <button class="btn btn-s btn-sm" id="btn-sd-print" style="margin-top:6px;display:none">Печать с SD</button>
+    </div>
+
+  </div>
+</main>
+
+<!-- ══ Modal: выбор материала ══ -->
+<div class="modal-overlay" id="mat-modal">
+  <div class="modal">
+    <h3>Выбор материала</h3>
+    <p>Выбери пластик — принтер прогреется до нужной температуры перед печатью</p>
+    <div class="mat-grid">
+      <div class="mat-card selected" data-mat="PLA">
+        <div class="mat-name">PLA</div>
+        <div class="mat-temps">Сопло 200°C<br>Стол 60°C</div>
+      </div>
+      <div class="mat-card" data-mat="PETG">
+        <div class="mat-name">PETG</div>
+        <div class="mat-temps">Сопло 240°C<br>Стол 85°C</div>
+      </div>
+      <div class="mat-card" data-mat="ABS">
+        <div class="mat-name">ABS</div>
+        <div class="mat-temps">Сопло 235°C<br>Стол 100°C</div>
+      </div>
+      <div class="mat-card" data-mat="Custom">
+        <div class="mat-name">Custom</div>
+        <div class="mat-temps">Свои значения</div>
+      </div>
+    </div>
+    <div class="mat-custom" id="mat-custom-row" style="display:none">
+      <label>Сопло</label>
+      <input type="number" id="mc-nozzle" value="200" min="0" max="350">
+      <label>°C &nbsp; Стол</label>
+      <input type="number" id="mc-bed" value="60" min="0" max="150">
+      <label>°C</label>
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-s" id="mat-cancel">Отмена</button>
+      <button class="btn btn-p" id="mat-confirm">Печатать</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Modal: филамент ══ -->
+<div class="modal-overlay" id="fil-modal">
+  <div class="modal">
+    <h3 id="fil-modal-title">Заправка филамента</h3>
+    <p>Выбери пластик — сопло прогреется до нужной температуры</p>
+    <div class="mat-grid">
+      <div class="mat-card selected" data-filmat="PLA">
+        <div class="mat-name">PLA</div>
+        <div class="mat-temps">200°C</div>
+      </div>
+      <div class="mat-card" data-filmat="PETG">
+        <div class="mat-name">PETG</div>
+        <div class="mat-temps">240°C</div>
+      </div>
+      <div class="mat-card" data-filmat="ABS">
+        <div class="mat-name">ABS</div>
+        <div class="mat-temps">235°C</div>
+      </div>
+      <div class="mat-card" data-filmat="Custom">
+        <div class="mat-name">Custom</div>
+        <div class="mat-temps">Своя температура</div>
+      </div>
+    </div>
+    <div class="mat-custom" id="fil-custom-row" style="display:none">
+      <label>Температура</label>
+      <input type="number" id="fil-temp" value="200" min="150" max="350">
+      <label>°C</label>
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-s" id="fil-cancel">Отмена</button>
+      <button class="btn btn-p" id="fil-confirm">Начать</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── State ──
+let step = 10;
+let selectedFile = null;
+let selectedMat = 'PLA';
+let _print_material_temp = 200;
+const PRESETS = {
+  PLA:  {nozzle:200, bed:60},
+  PETG: {nozzle:240, bed:85},
+  ABS:  {nozzle:235, bed:100},
+  Custom: null,
+};
+let calTimer = null;
+
+// ── Toast ──
+function toast(msg, type='info', dur=3000) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + type;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.className = '', dur);
+}
+
+// ── API ──
+async function api(path, method='GET', body=null) {
+  const opts = {method, headers:{'Content-Type':'application/json'}};
+  if (body) opts.body = JSON.stringify(body);
+  try {
+    const r = await fetch(path, opts);
+    return await r.json();
+  } catch(e) {
+    toast('Ошибка сети', 'err');
+    return null;
+  }
+}
+
+// ── Status poll ──
+const STATE_MAP = {
+  ready:       ['ok',   'Готов'],
+  printing:    ['warn', 'Печать'],
+  heating:     ['warn', 'Нагрев'],
+  homing:      ['warn', 'Хоминг'],
+  calibrating: ['warn', 'Калибровка'],
+  preparing:   ['warn', 'Подготовка'],
+  paused:      ['warn', 'Пауза'],
+  disconnected:['err',  'Нет связи'],
+  error:       ['err',  'Ошибка'],
+};
+
+async function poll() {
+  const d = await api('/api/status');
+  if (!d) return;
+
+  const pc = document.getElementById('p-conn');
+  pc.textContent = d.connected ? '● Подключён' : '● Нет связи';
+  pc.className = 'pill ' + (d.connected ? 'ok' : 'err');
+
+  const t = d.temperature || {};
+  const eC  = typeof t.extruder === 'number' ? t.extruder.toFixed(1) : '--';
+  const eTg = typeof t.extruder_target === 'number' ? t.extruder_target.toFixed(0) : '--';
+  const bC  = typeof t.bed === 'number' ? t.bed.toFixed(1) : '--';
+  const bTg = typeof t.bed_target === 'number' ? t.bed_target.toFixed(0) : '--';
+  document.getElementById('ext-t').textContent  = eC + '°';
+  document.getElementById('ext-tg').textContent = eTg;
+  document.getElementById('bed-t').textContent  = bC + '°';
+  document.getElementById('bed-tg').textContent = bTg;
+  document.getElementById('p-temp').textContent = `🌡 ${eC} / ${bC}°C`;
+
+  const [cls, lbl] = STATE_MAP[d.state] || ['', d.state || '--'];
+  document.getElementById('sdot').className = 'dot ' + cls;
+  document.getElementById('stext').textContent = lbl;
+  document.getElementById('p-state').textContent = lbl;
+
+  const es = d.endstops || {};
+  document.getElementById('es-text').textContent =
+    Object.entries(es).map(([k,v])=>`${k}:${v}`).join(' ');
+
+  const pct = d.print_progress || 0;
+  document.getElementById('pfill').style.width = pct + '%';
+  document.getElementById('ppct').textContent  = pct + '%';
+  document.getElementById('p-prog').textContent = `▶ ${pct}%`;
+  document.getElementById('pfile').textContent  = d.print_file || '—';
+}
+setInterval(poll, 2000);
+poll();
+
+// ── Joystick ──
+document.querySelectorAll('.step-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.step-btn').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    step = parseFloat(b.dataset.step);
+  });
+});
+
+document.querySelectorAll('[data-joy]').forEach(b => {
+  b.addEventListener('click', async () => {
+    const j = b.dataset.joy;
+    if (j === 'HOME') {
+      const r = await api('/api/home','POST');
+      if (r?.success) toast('Хоминг запущен','ok');
+      return;
+    }
+    const axis = j[0];
+    const dist = (j[1]==='+' ? 1 : -1) * step;
+    const r = await api('/api/move','POST',{axis,distance:dist,speed:3000});
+    if (r?.success) toast(`${axis}${dist>0?'+':''}${dist} мм`,'info',900);
+  });
+});
+
+document.querySelectorAll('[data-zero]').forEach(b => {
+  b.addEventListener('click', async () => {
+    const r = await api('/api/zero','POST',{axis:b.dataset.zero});
+    if (r?.success) toast(`${b.dataset.zero} → 0`,'ok');
+  });
+});
+
+// ── Управление ──
+document.getElementById('btn-conn').addEventListener('click', async () => {
+  const r = await api('/api/connect','POST');
+  toast(r?.success ? 'Подключено!' : 'Ошибка', r?.success ? 'ok' : 'err');
+});
+document.getElementById('btn-home').addEventListener('click', () =>
+  api('/api/home','POST').then(r => r?.success && toast('Хоминг','ok')));
+document.getElementById('btn-estop').addEventListener('click', async () => {
+  if (!confirm('Аварийная остановка? Принтер остановится и переподключится.')) return;
+  try {
+    await fetch('/api/estop', {method:'POST'});
+  } catch(e) {}
+  toast('АВАРИЙНАЯ ОСТАНОВКА — переподключение...', 'err', 5000);
+});
+document.getElementById('btn-fan-on').addEventListener('click', () =>
+  api('/api/fan','POST',{speed:255}).then(()=>toast('Вент. 100%','info')));
+document.getElementById('btn-fan-off').addEventListener('click', () =>
+  api('/api/fan','POST',{speed:0}).then(()=>toast('Вент. OFF','info')));
+document.getElementById('btn-pause').addEventListener('click', () =>
+  api('/api/print/pause','POST').then(()=>toast('Пауза','info')));
+document.getElementById('btn-resume').addEventListener('click', () =>
+  api('/api/print/resume','POST').then(()=>toast('Продолжение','ok')));
+
+// ── G-code ──
+document.getElementById('btn-gc').addEventListener('click', sendGc);
+document.getElementById('gc-in').addEventListener('keydown', e => e.key==='Enter' && sendGc());
+async function sendGc() {
+  const inp = document.getElementById('gc-in');
+  const cmd = inp.value.trim(); if (!cmd) return;
+  const r = await api('/api/gcode','POST',{command:cmd});
+  const log = document.getElementById('gc-log');
+  log.textContent = `> ${cmd}\n` + log.textContent;
+  if (r?.success) toast('Отправлено','ok',900);
+  inp.value = '';
+}
+
+// ── Калибровка ──
+function resetCal() {
+  document.querySelectorAll('.cal-step').forEach(e=>e.classList.remove('active','done'));
+  document.getElementById('cal-tmr').style.display='none';
+  clearInterval(calTimer);
+}
+function advanceCal(idx) {
+  if (idx > 0) {
+    const prev = document.getElementById(`cs${idx-1}`);
+    if (prev) { prev.classList.remove('active'); prev.classList.add('done'); }
+  }
+  const el = document.getElementById(`cs${idx}`);
+  if (!el) {
+    document.querySelectorAll('.cal-step').forEach(e=>{e.classList.remove('active');e.classList.add('done')});
+    document.getElementById('cal-tmr').style.display='none';
+    toast('Калибровка завершена!','ok',4000);
+    return;
+  }
+  el.classList.add('active');
+  if (idx === 0) {
+    toast('Хоминг...','info');
+    setTimeout(()=>advanceCal(1), 15000);
+  } else {
+    const tmr = document.getElementById('cal-tmr');
+    tmr.style.display='block';
+    let t = 8; tmr.textContent = t;
+    clearInterval(calTimer);
+    calTimer = setInterval(()=>{
+      t--; tmr.textContent = t;
+      if (t<=0) { clearInterval(calTimer); tmr.style.display='none'; advanceCal(idx+1); }
+    }, 1000);
+  }
+}
+document.getElementById('btn-cal').addEventListener('click', async () => {
+  resetCal();
+  const r = await api('/api/calibrate/bed','POST');
+  if (!r?.success) { toast('Ошибка','err'); return; }
+  toast('Калибровка запущена','ok');
+  advanceCal(0);
+});
+document.getElementById('btn-cal-auto').addEventListener('click', async () => {
+  resetCal();
+  const r = await api('/api/calibrate/auto','POST');
+  toast(r?.success ? 'Автокалибровка запущена' : 'Ошибка', r?.success ? 'ok' : 'err');
+});
+
+// ── Файл ──
+document.getElementById('fi').addEventListener('change', e => {
+  selectedFile = e.target.files[0] || null;
+  document.getElementById('sfn').textContent = selectedFile?.name || '';
+  document.getElementById('btn-print').disabled = !selectedFile;
+});
+
+// ── Кнопка "Начать печать" → открыть модал ──
+document.getElementById('btn-print').addEventListener('click', () => {
+  if (!selectedFile) return;
+  openMatModal();
+});
+
+// ── Modal ──
+function openMatModal() {
+  document.getElementById('mat-modal').classList.add('open');
+}
+function closeMatModal() {
+  document.getElementById('mat-modal').classList.remove('open');
+}
+
+document.getElementById('mat-cancel').addEventListener('click', closeMatModal);
+document.getElementById('mat-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('mat-modal')) closeMatModal();
+});
+
+// Выбор карточки материала
+document.querySelectorAll('.mat-card').forEach(c => {
+  c.addEventListener('click', () => {
+    document.querySelectorAll('.mat-card').forEach(x=>x.classList.remove('selected'));
+    c.classList.add('selected');
+    selectedMat = c.dataset.mat;
+    const customRow = document.getElementById('mat-custom-row');
+    if (selectedMat === 'Custom') {
+      customRow.style.display = 'flex';
+    } else {
+      customRow.style.display = 'none';
+      if (PRESETS[selectedMat]) {
+        document.getElementById('mc-nozzle').value = PRESETS[selectedMat].nozzle;
+        document.getElementById('mc-bed').value    = PRESETS[selectedMat].bed;
+      }
+    }
+  });
+});
+
+// Подтверждение — отправляем файл
+document.getElementById('mat-confirm').addEventListener('click', async () => {
+  closeMatModal();
+  const nozzle = parseInt(document.getElementById('mc-nozzle').value);
+  const bed    = parseInt(document.getElementById('mc-bed').value);
+
+  // Сохраняем материал на сервере
+  await api('/api/material','POST',{nozzle_temp:nozzle, bed_temp:bed});
+  _print_material_temp = nozzle;
+
+  const btn = document.getElementById('btn-print');
+  btn.disabled = true;
+  btn.textContent = '⏳ Загрузка...';
+  toast('Загрузка файла...','info');
+
+  const fd = new FormData();
+  fd.append('file', selectedFile);
+  fd.append('nozzle_temp', nozzle);
+  fd.append('bed_temp', bed);
+
+  try {
+    const r = await fetch('/api/upload/stl',{method:'POST',body:fd});
+    const d = await r.json();
+    if (d.success) {
+      toast(`Печать запущена! ${nozzle}°C / ${bed}°C`,'ok');
+    } else {
+      toast(d.error || 'Ошибка','err');
+    }
+  } catch(e) {
+    toast('Ошибка загрузки','err');
+  }
+  btn.textContent = '▶ Начать печать';
+  btn.disabled = false;
+});
+
+// ── SD ──
+document.getElementById('btn-sd').addEventListener('click', async () => {
+  const r = await api('/api/files');
+  const sel = document.getElementById('sd-list');
+  const btn = document.getElementById('btn-sd-print');
+  sel.innerHTML = '';
+  if (r?.files?.length) {
+    r.files.forEach(f => {
+      const o = document.createElement('option');
+      o.value = o.textContent = f;
+      sel.appendChild(o);
+    });
+    sel.style.display = 'block';
+    btn.style.display = 'inline-flex';
+  } else {
+    toast('SD карта пуста','info');
+  }
+});
+// ── Филамент ──
+const FIL_PRESETS = { PLA:200, PETG:240, ABS:235, Custom:200 };
+let filAction = 'load';
+let filMat = 'PLA';
+
+function openFilModal(action) {
+  filAction = action;
+  const titles = { load:'Заправка филамента', unload:'Извлечение филамента', purge:'Прочистка сопла' };
+  document.getElementById('fil-modal-title').textContent = titles[action] || action;
+  document.getElementById('fil-modal').classList.add('open');
+}
+
+document.getElementById('fil-cancel').addEventListener('click', () =>
+  document.getElementById('fil-modal').classList.remove('open'));
+document.getElementById('fil-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('fil-modal'))
+    document.getElementById('fil-modal').classList.remove('open');
+});
+
+document.querySelectorAll('[data-filmat]').forEach(c => {
+  c.addEventListener('click', () => {
+    document.querySelectorAll('[data-filmat]').forEach(x => x.classList.remove('selected'));
+    c.classList.add('selected');
+    filMat = c.dataset.filmat;
+    const row = document.getElementById('fil-custom-row');
+    if (filMat === 'Custom') {
+      row.style.display = 'flex';
+    } else {
+      row.style.display = 'none';
+      document.getElementById('fil-temp').value = FIL_PRESETS[filMat];
+    }
+  });
+});
+
+document.getElementById('fil-confirm').addEventListener('click', async () => {
+  document.getElementById('fil-modal').classList.remove('open');
+  const temp = parseInt(document.getElementById('fil-temp').value) || FIL_PRESETS[filMat] || 200;
+  const labels = { load:'Заправка', unload:'Извлечение', purge:'Прочистка' };
+  toast(`${labels[filAction]}: нагрев до ${temp}°C...`, 'info', 8000);
+  const r = await api('/api/filament', 'POST', { action: filAction, temp });
+  if (r?.success) toast(`${labels[filAction]} запущена ✓`, 'ok');
+  else toast('Ошибка', 'err');
+});
+
+document.getElementById('btn-load').addEventListener('click', () => openFilModal('load'));
+document.getElementById('btn-unload').addEventListener('click', () => openFilModal('unload'));
+document.getElementById('btn-purge').addEventListener('click', () => openFilModal('purge'));
+
+document.getElementById('btn-sd-print').addEventListener('click', async () => {
+  const filename = document.getElementById('sd-list').value;
+  if (!filename) return;
+  const r = await api('/api/files/print','POST',{filename});
+  toast(r?.success ? `Печать: ${filename}` : 'Ошибка', r?.success ? 'ok' : 'err');
+});
+</script>
+</body>
+</html>
